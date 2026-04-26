@@ -1,0 +1,125 @@
+// User Register for Principal
+
+curl --request POST \
+  --url http://localhost:5000/api/v1/auth/register \
+  --header 'content-type: application/json' \
+  --data '{"name":"test Principal","email":"test@test.com","password":"Admin@26","role":"principal"}'
+
+// User Register for Teacher
+
+curl --request POST \
+  --url http://localhost:5000/api/v1/auth/register \
+  --header 'content-type: application/json' \
+  --data '{"name":"test Teacher","email":"teacher@test.com","password":"Teacher@26","role":"teacher"}'
+
+// Result
+{
+  "id": 2,
+  "email": "teacher@test.com",
+  "role": "teacher"
+}
+
+// User Login and token result
+
+curl --request POST \
+  --url http://localhost:5000/api/v1/auth/login \
+  --header 'content-type: application/json' \
+  --data '{"email":"test@test.com","password":"Admin@26"}'
+
+// Result
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6Miwicm9sZSI6InRlYWNoZXIiLCJpYXQiOjE3NzcxOTYwOTZ9.0fohy-J_aXHC2n7jA0RZkckSOxrQHjKSF-mWj0lY02w"
+}
+
+// Techer Upload content
+
+curl --request POST \
+  --url http://localhost:5000/api/v1/content/ \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6Miwicm9sZSI6InRlYWNoZXIiLCJpYXQiOjE3NzcxOTYwOTZ9.0fohy-J_aXHC2n7jA0RZkckSOxrQHjKSF-mWj0lY02w' \
+  --header 'content-type: multipart/form-data' \
+  --form 'title=Math Chapter 1' \
+  --form subject=maths \
+  --form description=optional \
+  --form start_time=2026-04-25T10:00:00Z \
+  --form end_time=2026-04-25T12:00:00Z \
+  --form duration=5 \
+  --form file=@file
+
+// Result
+{
+  "message": "Content uploaded, pending approval",
+  "content": {
+    "id": 1,
+    "title": "Math Chapter 1",
+    "description": "optional",
+    "subject": "maths",
+    "file_path": "uploads\\1777196340087.jpg",
+    "file_type": "image/jpeg",
+    "file_size": 14086,
+    "uploaded_by": 2,
+    "status": "pending",
+    "rejection_reason": null,
+    "approved_by": null,
+    "approved_at": null,
+    "start_time": "2026-04-25T04:30:00.000Z",
+    "end_time": "2026-04-25T06:30:00.000Z",
+    "created_at": "2026-04-26T04:09:00.108Z"
+  }
+}
+
+// Principle view pending content
+
+curl --request GET \
+  --url http://localhost:5000/api/v1/content/pending \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwicm9sZSI6InByaW5jaXBhbCIsImlhdCI6MTc3NzE5NTcwMn0.MYo-T3bZ8jGaPG78AHYpi0rGkgka49K4k5vOE1-nVIQ'
+
+// Result
+
+[
+  {
+    "id": 1,
+    "title": "Math Chapter 1",
+    "description": "optional",
+    "subject": "maths",
+    "file_path": "uploads\\1777196340087.jpg",
+    "file_type": "image/jpeg",
+    "file_size": 14086,
+    "uploaded_by": 2,
+    "status": "pending",
+    "rejection_reason": null,
+    "approved_by": null,
+    "approved_at": null,
+    "start_time": "2026-04-25T04:30:00.000Z",
+    "end_time": "2026-04-25T06:30:00.000Z",
+    "created_at": "2026-04-26T04:09:00.108Z",
+    "teacher_name": "test Teacher"
+  }
+]
+
+// Principal - approve content
+
+curl --request POST \
+  --url http://localhost:5000/api/v1/content/1/approve \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwicm9sZSI6InByaW5jaXBhbCIsImlhdCI6MTc3NzE5NTcwMn0.MYo-T3bZ8jGaPG78AHYpi0rGkgka49K4k5vOE1-nVIQ'
+
+// Result
+{
+  "message": "Content approved",
+  "content": {
+    "id": 1,
+    "title": "Math Chapter 1",
+    "description": "optional",
+    "subject": "maths",
+    "file_path": "uploads\\1777196340087.jpg",
+    "file_type": "image/jpeg",
+    "file_size": 14086,
+    "uploaded_by": 2,
+    "status": "approved",
+    "rejection_reason": null,
+    "approved_by": 1,
+    "approved_at": "2026-04-26T04:15:51.198Z",
+    "start_time": "2026-04-25T04:30:00.000Z",
+    "end_time": "2026-04-25T06:30:00.000Z",
+    "created_at": "2026-04-26T04:09:00.108Z"
+  }
+}

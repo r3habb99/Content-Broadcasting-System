@@ -39,5 +39,10 @@ router.post(
   role(["principal"]),
   contentController.rejectContent
 );
+// Get Live Content
+router.get(
+  "/live/:teacherId", 
+  contentController.getLiveContent
+);
 
 module.exports = router;

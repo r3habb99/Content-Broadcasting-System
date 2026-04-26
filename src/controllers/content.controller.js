@@ -1,5 +1,7 @@
 const pool = require("../config/db");
+const schedulingService = require("../services/scheduling.service");
 
+//Upload Content
 exports.uploadContent = async (req, res) => {
   try {
     const {
@@ -153,6 +155,28 @@ exports.rejectContent = async (req, res) => {
     res.json({
       message: "Content rejected",
       content: result.rows[0],
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Get Live Content
+exports.getLiveContent = async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+
+    const content = await schedulingService.getLiveContent(teacherId);
+
+    if (!content) {
+      return res.json({ message: "No content available" });
+    }
+
+    res.json({
+      id: content.id,
+      title: content.title,
+      subject: content.subject,
+      file_path: content.file_path,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
