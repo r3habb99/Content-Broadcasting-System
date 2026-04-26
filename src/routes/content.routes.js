@@ -16,4 +16,28 @@ router.post(
   contentController.uploadContent
 );
 
+// Principal - view pending
+router.get(
+  "/pending",
+  auth,
+  role(["principal"]),
+  contentController.getPendingContent
+);
+
+// Principal - approve
+router.post(
+  "/:id/approve",
+  auth,
+  role(["principal"]),
+  contentController.approveContent
+);
+
+// Principal - reject
+router.post(
+  "/:id/reject",
+  auth,
+  role(["principal"]),
+  contentController.rejectContent
+);
+
 module.exports = router;
