@@ -172,12 +172,7 @@ exports.getLiveContent = async (req, res) => {
       return res.json({ message: "No content available" });
     }
 
-    res.json({
-      id: content.id,
-      title: content.title,
-      subject: content.subject,
-      file_path: content.file_path,
-    });
+    res.json(content);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

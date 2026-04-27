@@ -1,0 +1,41 @@
+1. Authentication & RBAC
+JWT-based authentication is used. Middleware extracts user info.
+Role-based middleware restricts access:
+- Teacher → upload
+- Principal → approval
+
+2. Content Flow
+Teacher uploads → status = pending
+Principal approves/rejects
+Only approved content is considered for broadcasting
+
+3. Scheduling Logic
+- Content must be within start_time and end_time
+- Each content has duration
+- Rotation is calculated using elapsed time
+- Loop is continuous
+
+4. Subject-based Design
+Content grouped by subject
+Rotation applied independently per subject
+
+5. Database Design
+- users
+- content
+- content_schedule
+
+Normalized structure ensures scalability
+
+6. Upload Handling
+Multer used for local file storage
+Validation ensures file type and size limits
+
+7. Edge Case Handling
+- No content → returns message
+- Not in time window → excluded
+- Invalid subject → empty response
+
+8. Scalability
+- Can add Redis caching for live API
+- Can move scheduling to background workers
+- CDN for file delivery

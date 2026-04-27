@@ -40,9 +40,6 @@ router.post(
   contentController.rejectContent
 );
 // Get Live Content
-router.get(
-  "/live/:teacherId", 
-  contentController.getLiveContent
-);
+router.get("/live/:teacherId", contentController.getLiveContent);
 
 module.exports = router;
