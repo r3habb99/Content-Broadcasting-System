@@ -1,86 +1,142 @@
-# Content Broadcasting System — Architecture Notes
+﻿# Content Broadcasting System — Architecture Notes
 
 ## 1. Layered Architecture
 
-Controller → Service → Repository → Database
+The application is organized into a clear layered structure:
 
-- Controllers handle HTTP request/response only (no DB logic)
-- Services contain business logic, validation, and orchestration
-- Repositories encapsulate all raw SQL queries
-- This separation enables testability, maintainability, and clear ownership
+- `controllers/` — HTTP request/response handling and route orchestration
+- `services/` — business rules, validation, and cross-domain orchestration
+- `repositories/` — raw SQL queries and database access
+- `middlewares/` — auth, role checks, and error handling
+- `validators/` — request validation logic
+- `utils/` — file uploads, logging, and shared helpers
+
+This separation keeps the codebase maintainable, testable, and easier to extend.
 
 ## 2. Authentication & RBAC
 
-- JWT-based authentication with 1-hour token expiry
-- Middleware extracts and verifies user info from Bearer token
-- Role-based middleware restricts access:
-  - Teacher → upload content
-  - Principal → approve/reject content
-- Role is validated at registration time (only "teacher" or "principal" allowed)
+- JWT authentication secures protected routes.
+- Tokens are issued on login and include user `id` and `role`.
+- The `auth` middleware verifies JWT tokens.
+- Role middleware enforces:
+  - `teacher` for uploading content
+  - `principal` for viewing pending uploads and approving/rejecting
+- Public endpoints such as `/content/live/:teacherId` do not require auth.
 
-## 3. Content Lifecycle
+## 3. Request Routing
 
-Teacher uploads → status = "pending"
-Principal approves → status = "approved" (with timestamp)
-Principal rejects → status = "rejected" (with reason)
-Only approved content is considered for live broadcasting
+API route structure:
 
-## 4. Scheduling & Rotation Engine
+- `POST /api/v1/auth/register` — register teacher/principal
+- `POST /api/v1/auth/login` — obtain JWT token
+- `POST /api/v1/content` — teacher uploads content
+- `GET /api/v1/content/pending` — principal lists pending uploads
+- `POST /api/v1/content/:id/approve` — principal approves content
+- `POST /api/v1/content/:id/reject` — principal rejects content
+- `GET /api/v1/content/live/:teacherId` — public live broadcast endpoint
 
-- Content must be within its start_time and end_time window
-- Each content has a duration (minutes) and rotation_order
-- Rotation is calculated using elapsed time from the earliest start_time, ensuring deterministic and consistent content broadcasting.
-- Contents are grouped by subject; rotation is applied independently per subject
-- When multiple subjects have active content, the subject is selected deterministically (alphabetical sort)
-- The rotation cycle is continuous: elapsed minutes mod total duration determines the active slot
+Public routes are separated from authenticated content routes in `src/routes/router.js`.
 
-## 5. Database Design
+## 4. Content Lifecycle
 
-Three normalized tables:
-- users — credentials and role
-- content — metadata, file info, approval status, scheduling window
-- content_schedule — rotation order and duration per content
+The implemented lifecycle is:
 
-Constraints:
-- role CHECK ('teacher', 'principal')
-- status CHECK ('pending', 'approved', 'rejected')
-- Foreign keys with ON DELETE CASCADE for schedules
+- `uploaded` → content created with status `pending`
+- `approved` → principal accepts the upload; `approved_at` is recorded
+- `rejected` → principal rejects upload with a reason
+
+Only approved content is eligible for the public broadcast endpoint.
+
+## 5. Scheduling & Rotation Logic
+
+Live broadcasting is determined by:
+
+- approved status
+- teacher ownership
+- valid `start_time` and `end_time`
+- `duration` provided in minutes
+
+The scheduling engine:
+
+- fetches all approved content for a teacher where the current time is inside the content window
+- groups active content by `subject`
+- filters out items without a positive duration
+- sorts each subject’s content by `rotation_order`
+- computes the active slot using elapsed minutes from the earliest `start_time`
+- selects one active content item per subject
+- when multiple subjects are active, chooses the first subject alphabetically
+
+This approach produces deterministic, continuous rotation for each subject.
 
 ## 6. Upload Handling
 
-- Multer used for local file storage
-- Collision-safe filenames: timestamp + crypto random bytes + extension
-- File stored as URL path (/uploads/filename) not raw OS path
-- Validation: file type (JPEG, PNG, GIF) and size limit (10MB)
+- Uses `multer` for local storage under `uploads/`
+- Allowed MIME types: `image/jpeg`, `image/png`, `image/gif`
+- Max file size: 10MB
+- Filenames are collision-safe with timestamp + random bytes + original extension
+- Stored value is `file_path`, and the public live API returns a full `file_url`
 
-## 7. Security
+## 7. Database Design
 
-- Helmet for HTTP header hardening
-- CORS enabled for cross-origin requests
-- JWT tokens expire after 1 hour
-- Input validation at service layer
-- Role validation at registration
-- Protected routes via auth + role middleware
+Current schema includes three tables:
 
-## 8. Edge Case Handling
+- `users`
+  - `id`, `name`, `email`, `password_hash`, `role`, `created_at`
+- `content`
+  - `id`, `title`, `description`, `subject`, `file_path`, `file_type`, `file_size`,
+    `uploaded_by`, `status`, `rejection_reason`, `approved_by`, `approved_at`,
+    `start_time`, `end_time`, `created_at`
+- `content_schedule`
+  - `id`, `content_id`, `rotation_order`, `duration`, `created_at`
 
-- No content → returns descriptive message
-- Not in time window → excluded from rotation
-- Invalid subject → empty response
-- Already processed content → cannot approve/reject again
-- Invalid teacherId → returns empty response
-- Missing rotation_order → defaults to 0
+Constraints enforce valid roles and statuses, and content schedules are cascaded when content is deleted.
 
-## 9. API Design
+## 8. Security & Validation
 
-- Consistent JSON response format: { success, message, data }
-- Pagination support for list endpoints (page, limit, total, totalPages)
-- Public live API requires no authentication
-- Rich response for live content includes file_url as full URL
+- JWT token parsing and verification for protected routes
+- Role-based authorization at route level
+- Input validation for registration, login, and content upload
+- Upload validation for file type and size
+- Helmet and CORS enabled in the application
+- Error middleware logs exceptions and returns safe JSON errors
 
-## 10. Scalability Considerations
+## 9. Observability
 
-- Can add Redis caching for live API responses
-- Can move scheduling to background workers
-- Can use CDN for file delivery
-- Can integrate S3 for file storage instead of local disk
+- Winston is used for centralized logging in `src/utils/logger.js`
+- `logger.info()` is used for server startup messages
+- `logger.error()` is used in the error middleware
+
+## 10. Public Broadcasting Rules
+
+The public `/content/live/:teacherId` endpoint:
+
+- returns only approved content
+- does not expose pending or rejected items
+- returns `data: null` when no live content is available
+- uses teacher-specific filtering and scheduling
+
+## 11. Edge Case Handling
+
+- No approved/live content → returns a friendly empty response
+- Invalid teacher ID → treated as no content available
+- Expired or not-yet-started content → excluded from broadcast
+- Rejected or pending content → never shown publicly
+- Content without `duration` is not eligible for rotation
+
+## 12. Missing / Optional Features
+
+The current implementation does not include:
+
+- Redis caching or rate limiting
+- S3 or external cloud storage
+- analytics or usage tracking
+- email notifications
+- full teacher content history endpoint
+- subject-only public filtering beyond teacher-based broadcasting
+
+## 13. Scalability Notes
+
+- The codebase supports adding caching for live responses
+- Scheduling logic can be moved to a background worker if needed
+- File uploads can be migrated from local storage to CDN/S3
+- Authentication and RBAC are separated cleanly for extension

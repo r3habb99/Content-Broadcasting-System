@@ -1,28 +1,39 @@
-# Content Broadcasting System
+﻿# Content Broadcasting System
 
-A Node.js backend for managing and broadcasting educational content. Teachers upload content, principals approve/reject, and approved content is broadcasted via a time-based rotation engine.
+A Node.js backend for managing and broadcasting educational content. Teachers upload subject-based material, principals approve or reject it, and approved content is exposed through a public broadcasting endpoint.
 
 ## Tech Stack
 
 - **Runtime:** Node.js + Express 5
-- **Database:** PostgreSQL 14 (Docker)
-- **Auth:** JWT (1-hour expiry)
-- **Upload:** Multer (local disk, collision-safe naming)
+- **Database:** PostgreSQL (Docker)
+- **Auth:** JWT with role-based access control
+- **Upload:** Multer local storage
+- **Logging:** Winston
 - **Security:** Helmet, CORS
+- **API Docs:** Swagger UI at `/api-docs`
 
-## Architecture
+## Features
+
+- JWT authentication and role-based authorization for `teacher` and `principal`
+- Teacher content upload with file validation and scheduling fields
+- Approval workflow for pending uploads
+- Public broadcasting endpoint for approved live content
+- Subject-based scheduling and rotation logic
+- Local file uploads stored in `uploads/`
+
+## Folder Structure
 
 ```
-Controller → Service → Repository → Database
+src/
+  config/
+  controllers/
+  middlewares/
+  repositories/
+  routes/
+  services/
+  utils/
+  validators/
 ```
-
-- **Controllers** — HTTP layer only (parse request, send response)
-- **Services** — Business logic, validation, orchestration
-- **Repositories** — All raw SQL queries
-- **Middlewares** — Auth (JWT), Role-based access, Error handling
-- **Validators** — Input validation (wired as route middleware)
-
-See [architecture-notes.txt](./architecture-notes.txt) for detailed design decisions.
 
 ## Setup
 
@@ -35,11 +46,10 @@ cd content-broadcasting-system
 
 ### 2. Configure environment
 
-```bash
-cp .env-example .env
-```
+Create `.env` from `.env-example` and set values.
 
-Default `.env`:
+Example `.env`:
+
 ```
 PORT=5000
 DB_HOST=localhost
@@ -50,13 +60,13 @@ DB_NAME=content_system
 JWT_SECRET=supersecret
 ```
 
-### 3. Start PostgreSQL (Docker)
+### 3. Start PostgreSQL
 
 ```bash
 docker compose up -d
 ```
 
-This auto-runs `init/schema.sql` to create tables.
+This project uses `init/schema.sql` to create the required database tables.
 
 ### 4. Install dependencies
 
@@ -72,52 +82,54 @@ npm start
 
 Server runs at `http://localhost:5000`
 
+### 6. Open Swagger docs
+
+Visit `http://localhost:5000/api-docs`.
+
 ---
 
-## API Endpoints
+## API Reference
 
 Base URL: `http://localhost:5000/api/v1`
 
-### Auth
+### Authentication
 
 #### Register
+
 ```bash
 POST /api/v1/auth/register
 Content-Type: application/json
+```
 
+Body:
+
+```json
 {
-  "name": "John Doe",
-  "email": "john@school.com",
+  "name": "Jane Doe",
+  "email": "jane@school.com",
   "password": "Secret@123",
   "role": "teacher"
 }
 ```
 
-Response:
-```json
-{
-  "success": true,
-  "message": "User registered",
-  "data": {
-    "id": 1,
-    "email": "john@school.com",
-    "role": "teacher"
-  }
-}
-```
-
 #### Login
+
 ```bash
 POST /api/v1/auth/login
 Content-Type: application/json
+```
 
+Body:
+
+```json
 {
-  "email": "john@school.com",
+  "email": "jane@school.com",
   "password": "Secret@123"
 }
 ```
 
 Response:
+
 ```json
 {
   "success": true,
@@ -134,18 +146,19 @@ Response:
 POST /api/v1/content/
 Authorization: Bearer <teacher_token>
 Content-Type: multipart/form-data
-
-Fields:
-  title: "Math Chapter 1"
-  subject: "maths"
-  description: "Chapter 1 notes" (optional)
-  start_time: "2026-04-27T10:00:00Z"
-  end_time: "2026-04-27T12:00:00Z"
-  duration: 5
-  file: <image file>
 ```
 
-Response:
+Form fields:
+- `title` (required)
+- `subject` (required)
+- `description` (optional)
+- `start_time` (optional, ISO 8601 date-time)
+- `end_time` (optional, ISO 8601 date-time)
+- `duration` (optional, minutes)
+- `file` (required, JPG/PNG/GIF, max 10MB)
+
+Example response:
+
 ```json
 {
   "success": true,
@@ -167,46 +180,11 @@ GET /api/v1/content/pending?page=1&limit=10&subject=maths&teacherId=5
 Authorization: Bearer <principal_token>
 ```
 
-Query params:
-- `page` — page number, default `1`
-- `limit` — items per page, default `10`
-- `subject` — optional subject filter (partial match)
-- `teacherId` — optional teacher ID filter
-
-Response:
-```json
-{
-  "success": true,
-  "message": "Pending content retrieved",
-  "data": [...],
-  "pagination": {
-    "page": 1,
-    "limit": 10,
-    "total": 5,
-    "totalPages": 1
-  }
-}
-```
-
 ### Principal — Approve Content
 
 ```bash
 POST /api/v1/content/:id/approve
 Authorization: Bearer <principal_token>
-```
-
-Response:
-```json
-{
-  "success": true,
-  "message": "Content approved",
-  "data": {
-    "id": 1,
-    "status": "approved",
-    "approved_by": 2,
-    "approved_at": "2026-04-27T10:15:00.000Z"
-  }
-}
 ```
 
 ### Principal — Reject Content
@@ -215,26 +193,17 @@ Response:
 POST /api/v1/content/:id/reject
 Authorization: Bearer <principal_token>
 Content-Type: application/json
+```
 
+Body:
+
+```json
 {
   "reason": "Image quality too low"
 }
 ```
 
-Response:
-```json
-{
-  "success": true,
-  "message": "Content rejected",
-  "data": {
-    "id": 1,
-    "status": "rejected",
-    "rejection_reason": "Image quality too low"
-  }
-}
-```
-
-### Public — Get Live Broadcasting Content
+### Public — Live Content
 
 ```bash
 GET /api/v1/content/live/:teacherId
@@ -242,7 +211,8 @@ GET /api/v1/content/live/:teacherId
 
 No authentication required.
 
-Response:
+Example live response:
+
 ```json
 {
   "success": true,
@@ -256,36 +226,45 @@ Response:
 }
 ```
 
+Example no-content response:
+
+```json
+{
+  "success": true,
+  "message": "No content currently broadcasting",
+  "data": null
+}
+```
+
 ---
 
-## Assumptions
+## Implementation Notes
 
-1. **Rotation is per subject** — each subject rotates independently
-2. **Single active content returned** — the live API returns one content item at a time
-3. **Local file storage** — files stored on disk under `/uploads`
-4. **Deterministic rotation** — uses elapsed time from earliest start_time, not random selection
-5. **Only teachers upload** — principals only approve/reject
-6. **File types** — only JPEG, PNG, GIF images accepted (max 10MB)
+- The public live endpoint returns only approved content that is currently active.
+- If uploaded content has no valid `duration`, it is not eligible for broadcasting.
+- Approved content must also be within its configured `start_time` and `end_time`.
+- Pending or rejected content is never exposed via the public endpoint.
+- File uploads are stored locally in `uploads/`.
+- Swagger docs are available at `/api-docs`.
 
-## Skipped Features
+## Skipped / Optional Features
 
-- **S3/Cloud upload** — using local disk for simplicity
-- **Redis caching** — live API queries DB directly
-- **WebSocket live updates** — using polling-based approach
-- **Email notifications** — no notification on approval/rejection
-- **Swagger docs** — API documented in README
+The current project does not yet include:
+
+- Redis caching or rate limiting
+- S3/cloud storage
+- analytics / usage tracking
+- email notifications
+- full teacher content history endpoint
+- subject-only public filtering beyond teacher-specific broadcasting
 
 ## Database Schema
 
-See [init/schema.sql](./init/schema.sql) for full DDL.
+See `init/schema.sql` for the current database tables:
+- `users`
+- `content`
+- `content_schedule`
 
-| Table | Purpose |
-|-------|---------|
-| `users` | Teacher/principal credentials + role |
-| `content` | Upload metadata, approval status, schedule window |
-| `content_schedule` | Rotation order + duration per content |
+---
 
-### Constraints
-- `users.role` CHECK: `('teacher', 'principal')`
-- `content.status` CHECK: `('pending', 'approved', 'rejected')`
-- `content_schedule.content_id` FK with `ON DELETE CASCADE`
+See [architecture-notes.txt](./architecture-notes.txt) for design rationale and implementation details.
