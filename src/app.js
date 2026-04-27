@@ -1,12 +1,13 @@
-require("dotenv").config();
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
+const swaggerUi = require('swagger-ui-express');
 
-const indexRoutes = require("./routes/index");
-const errorMiddleware = require("./middlewares/error.middleware");
+require("./config");
+const routes = require("./routes");
+const { error: errorMiddleware } = require("./middlewares");
+const { swagger } = require("./config");
 
-const PORT = process.env.PORT || 5000;
 const app = express();
 
 // Security middleware
@@ -20,16 +21,13 @@ app.use(express.urlencoded({ extended: true }));
 // Static files
 app.use("/uploads", express.static("uploads"));
 
+// Swagger documentation
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swagger));
+
 // Routes
-app.use("/api/v1", indexRoutes);
+app.use("/api/v1", routes);
 
 // Error middleware MUST be after routes
 app.use(errorMiddleware);
 
-app.listen(PORT, () => {
-  try {
-    console.log(`Server running on port ${PORT}`);
-  } catch (error) {
-    console.log("Error while starting server", error);
-  }
-});
+module.exports = app;

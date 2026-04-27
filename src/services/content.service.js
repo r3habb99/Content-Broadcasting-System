@@ -1,4 +1,4 @@
-const contentRepository = require("../repositories/content.repository");
+const { contentRepository } = require("../repositories");
 
 exports.uploadContent = async ({ title, description, subject, file, uploadedBy, startTime, endTime, duration }) => {
   // Validation
@@ -41,8 +41,13 @@ exports.uploadContent = async ({ title, description, subject, file, uploadedBy, 
   return content;
 };
 
-exports.getPendingContent = async ({ page, limit }) => {
-  return contentRepository.findPendingContent({ page, limit });
+exports.getPendingContent = async ({ page, limit, subject, teacherId }) => {
+  return contentRepository.findPendingContent({
+    page,
+    limit,
+    subject,
+    teacherId,
+  });
 };
 
 exports.approveContent = async ({ contentId, approvedBy }) => {

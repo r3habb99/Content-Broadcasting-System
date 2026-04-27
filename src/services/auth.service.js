@@ -1,6 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const authRepository = require("../repositories/auth.repository");
+const { authRepository } = require("../repositories");
 
 const VALID_ROLES = ["teacher", "principal"];
 

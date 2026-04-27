@@ -1,5 +1,4 @@
-const contentService = require("../services/content.service");
-const schedulingService = require("../services/scheduling.service");
+const { contentService, schedulingService } = require("../services");
 
 // Upload Content
 exports.uploadContent = async (req, res) => {
@@ -35,13 +34,22 @@ exports.uploadContent = async (req, res) => {
   }
 };
 
-// Get all pending content (with pagination)
+// Get all pending content (with pagination and optional filters)
 exports.getPendingContent = async (req, res) => {
   try {
     const page = parseInt(req.query.page, 10) || 1;
     const limit = parseInt(req.query.limit, 10) || 10;
+    const subject = req.query.subject ? req.query.subject.trim() : null;
+    const teacherId = req.query.teacherId
+      ? parseInt(req.query.teacherId, 10)
+      : null;
 
-    const result = await contentService.getPendingContent({ page, limit });
+    const result = await contentService.getPendingContent({
+      page,
+      limit,
+      subject,
+      teacherId,
+    });
 
     res.json({
       success: true,

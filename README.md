@@ -163,9 +163,15 @@ Response:
 ### Principal — View Pending Content
 
 ```bash
-GET /api/v1/content/pending?page=1&limit=10
+GET /api/v1/content/pending?page=1&limit=10&subject=maths&teacherId=5
 Authorization: Bearer <principal_token>
 ```
+
+Query params:
+- `page` — page number, default `1`
+- `limit` — items per page, default `10`
+- `subject` — optional subject filter (partial match)
+- `teacherId` — optional teacher ID filter
 
 Response:
 ```json

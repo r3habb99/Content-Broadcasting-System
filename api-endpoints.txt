@@ -3,14 +3,24 @@
 curl --request POST \
   --url http://localhost:5000/api/v1/auth/register \
   --header 'content-type: application/json' \
-  --data '{"name":"test Principal","email":"test@test.com","password":"Admin@26","role":"principal"}'
+  --data '{
+  "name": "Principal",
+  "email": "principal@test.com",
+  "password": "Admin@26",
+  "role": "principal"
+}'
 
 // User Register for Teacher
 
 curl --request POST \
   --url http://localhost:5000/api/v1/auth/register \
   --header 'content-type: application/json' \
-  --data '{"name":"test Teacher","email":"teacher@test.com","password":"Teacher@26","role":"teacher"}'
+  --data '{
+  "name": "teacher",
+  "email": "teacher@test.com",
+  "password": "Teacher@26",
+  "role": "teacher"
+}'
 
 // Result
 {

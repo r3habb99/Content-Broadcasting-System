@@ -32,23 +32,36 @@ exports.createSchedule = async ({ contentId, rotationOrder, duration }) => {
   return result.rows[0];
 };
 
-exports.findPendingContent = async ({ page = 1, limit = 10 }) => {
+exports.findPendingContent = async ({ page = 1, limit = 10, subject, teacherId }) => {
   const offset = (page - 1) * limit;
+  const filters = ["c.status = 'pending'"];
+  const values = [];
 
-  const countResult = await pool.query(
-    `SELECT COUNT(*) FROM content WHERE status = 'pending'`
-  );
+  if (subject) {
+    values.push(`%${subject}%`);
+    filters.push(`c.subject ILIKE $${values.length}`);
+  }
+
+  if (teacherId !== null && !isNaN(teacherId)) {
+    values.push(teacherId);
+    filters.push(`c.uploaded_by = $${values.length}`);
+  }
+
+  const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+
+  const countQuery = `SELECT COUNT(*) FROM content c ${whereClause}`;
+  const countResult = await pool.query(countQuery, values);
   const total = parseInt(countResult.rows[0].count, 10);
 
-  const result = await pool.query(
-    `SELECT c.*, u.name as teacher_name
-     FROM content c
-     JOIN users u ON c.uploaded_by = u.id
-     WHERE c.status = 'pending'
-     ORDER BY c.created_at DESC
-     LIMIT $1 OFFSET $2`,
-    [limit, offset]
-  );
+  const query = `
+    SELECT c.*, u.name as teacher_name
+    FROM content c
+    JOIN users u ON c.uploaded_by = u.id
+    ${whereClause}
+    ORDER BY c.created_at DESC
+    LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
+
+  const result = await pool.query(query, [...values, limit, offset]);
 
   return {
     data: result.rows,

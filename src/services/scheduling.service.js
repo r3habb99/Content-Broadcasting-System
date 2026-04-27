@@ -1,4 +1,4 @@
-const contentRepository = require("../repositories/content.repository");
+const { contentRepository } = require("../repositories");
 
 exports.getLiveContent = async (teacherId) => {
   // 1. Fetch eligible content via repository

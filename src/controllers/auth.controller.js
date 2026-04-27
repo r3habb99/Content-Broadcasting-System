@@ -1,4 +1,4 @@
-const authService = require("../services/auth.service");
+const { authService } = require("../services");
 
 exports.register = async (req, res) => {
   try {
