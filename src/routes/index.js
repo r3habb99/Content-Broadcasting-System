@@ -1,10 +1,10 @@
-const express = require('express')
-const contentRoutes = require('./content.routes');
-const authRoutes = require('./auth.routes')
+const express = require("express");
+const router = express.Router();
 
+const contentRoutes = require("./content.routes");
+const authRoutes = require("./auth.routes");
 
-const app = express();
-app.use("/auth", authRoutes);
-app.use("/content", contentRoutes);
+router.use("/auth", authRoutes);
+router.use("/content", contentRoutes);
 
-module.exports = app
+module.exports = router;

@@ -1,41 +1,86 @@
-1. Authentication & RBAC
-JWT-based authentication is used. Middleware extracts user info.
-Role-based middleware restricts access:
-- Teacher → upload
-- Principal → approval
+# Content Broadcasting System — Architecture Notes
 
-2. Content Flow
-Teacher uploads → status = pending
-Principal approves/rejects
-Only approved content is considered for broadcasting
+## 1. Layered Architecture
 
-3. Scheduling Logic
-- Content must be within start_time and end_time
-- Each content has duration
-- Rotation is calculated using elapsed time
-- Loop is continuous
+Controller → Service → Repository → Database
 
-4. Subject-based Design
-Content grouped by subject
-Rotation applied independently per subject
+- Controllers handle HTTP request/response only (no DB logic)
+- Services contain business logic, validation, and orchestration
+- Repositories encapsulate all raw SQL queries
+- This separation enables testability, maintainability, and clear ownership
 
-5. Database Design
-- users
-- content
-- content_schedule
+## 2. Authentication & RBAC
 
-Normalized structure ensures scalability
+- JWT-based authentication with 1-hour token expiry
+- Middleware extracts and verifies user info from Bearer token
+- Role-based middleware restricts access:
+  - Teacher → upload content
+  - Principal → approve/reject content
+- Role is validated at registration time (only "teacher" or "principal" allowed)
 
-6. Upload Handling
-Multer used for local file storage
-Validation ensures file type and size limits
+## 3. Content Lifecycle
 
-7. Edge Case Handling
-- No content → returns message
-- Not in time window → excluded
+Teacher uploads → status = "pending"
+Principal approves → status = "approved" (with timestamp)
+Principal rejects → status = "rejected" (with reason)
+Only approved content is considered for live broadcasting
+
+## 4. Scheduling & Rotation Engine
+
+- Content must be within its start_time and end_time window
+- Each content has a duration (minutes) and rotation_order
+- Rotation is calculated using elapsed time from the earliest start_time, ensuring deterministic and consistent content broadcasting.
+- Contents are grouped by subject; rotation is applied independently per subject
+- When multiple subjects have active content, the subject is selected deterministically (alphabetical sort)
+- The rotation cycle is continuous: elapsed minutes mod total duration determines the active slot
+
+## 5. Database Design
+
+Three normalized tables:
+- users — credentials and role
+- content — metadata, file info, approval status, scheduling window
+- content_schedule — rotation order and duration per content
+
+Constraints:
+- role CHECK ('teacher', 'principal')
+- status CHECK ('pending', 'approved', 'rejected')
+- Foreign keys with ON DELETE CASCADE for schedules
+
+## 6. Upload Handling
+
+- Multer used for local file storage
+- Collision-safe filenames: timestamp + crypto random bytes + extension
+- File stored as URL path (/uploads/filename) not raw OS path
+- Validation: file type (JPEG, PNG, GIF) and size limit (10MB)
+
+## 7. Security
+
+- Helmet for HTTP header hardening
+- CORS enabled for cross-origin requests
+- JWT tokens expire after 1 hour
+- Input validation at service layer
+- Role validation at registration
+- Protected routes via auth + role middleware
+
+## 8. Edge Case Handling
+
+- No content → returns descriptive message
+- Not in time window → excluded from rotation
 - Invalid subject → empty response
+- Already processed content → cannot approve/reject again
+- Invalid teacherId → returns empty response
+- Missing rotation_order → defaults to 0
 
-8. Scalability
-- Can add Redis caching for live API
+## 9. API Design
+
+- Consistent JSON response format: { success, message, data }
+- Pagination support for list endpoints (page, limit, total, totalPages)
+- Public live API requires no authentication
+- Rich response for live content includes file_url as full URL
+
+## 10. Scalability Considerations
+
+- Can add Redis caching for live API responses
 - Can move scheduling to background workers
-- CDN for file delivery
+- Can use CDN for file delivery
+- Can integrate S3 for file storage instead of local disk

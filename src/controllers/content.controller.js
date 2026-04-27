@@ -1,7 +1,7 @@
-const pool = require("../config/db");
+const contentService = require("../services/content.service");
 const schedulingService = require("../services/scheduling.service");
 
-//Upload Content
+// Upload Content
 exports.uploadContent = async (req, res) => {
   try {
     const {
@@ -13,110 +13,67 @@ exports.uploadContent = async (req, res) => {
       duration,
     } = req.body;
 
-    // Validation
-    if (!title || !subject) {
-      return res.status(400).json({ message: "Title and subject required" });
-    }
-
-    if (!req.file) {
-      return res.status(400).json({ message: "File required" });
-    }
-
-    const result = await pool.query(
-      `INSERT INTO content 
-      (title, description, subject, file_path, file_type, file_size, uploaded_by, start_time, end_time)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-      RETURNING *`,
-      [
-        title,
-        description,
-        subject,
-        req.file.path,
-        req.file.mimetype,
-        req.file.size,
-        req.user.id,
-        start_time,
-        end_time,
-      ]
-    );
-
-    const content = result.rows[0];
-
-    // Insert scheduling
-    if (duration) {
-      await pool.query(
-        `INSERT INTO content_schedule (content_id, rotation_order, duration)
-         VALUES ($1, $2, $3)`,
-        [content.id, 1, duration] // simple start (can improve later)
-      );
-    }
+    const content = await contentService.uploadContent({
+      title,
+      description,
+      subject,
+      file: req.file,
+      uploadedBy: req.user.id,
+      startTime: start_time,
+      endTime: end_time,
+      duration,
+    });
 
     res.json({
+      success: true,
       message: "Content uploaded, pending approval",
-      content,
+      data: content,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, message: err.message });
   }
 };
 
-// Get all pending content
+// Get all pending content (with pagination)
 exports.getPendingContent = async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT c.*, u.name as teacher_name
-       FROM content c
-       JOIN users u ON c.uploaded_by = u.id
-       WHERE c.status = 'pending'
-       ORDER BY c.created_at DESC`
-    );
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 10;
 
-    res.json(result.rows);
+    const result = await contentService.getPendingContent({ page, limit });
+
+    res.json({
+      success: true,
+      message: "Pending content retrieved",
+      data: result.data,
+      pagination: result.pagination,
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, message: err.message });
   }
 };
-
 
 // Approve content
 exports.approveContent = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const contentRes = await pool.query(
-      "SELECT * FROM content WHERE id = $1",
-      [id]
-    );
-
-    if (contentRes.rows.length === 0) {
-      return res.status(404).json({ message: "Content not found" });
-    }
-
-    const content = contentRes.rows[0];
-
-    if (content.status !== "pending") {
-      return res.status(400).json({ message: "Content already processed" });
-    }
-
-    const result = await pool.query(
-      `UPDATE content
-       SET status = 'approved',
-           approved_by = $1,
-           approved_at = NOW()
-       WHERE id = $2
-       RETURNING *`,
-      [req.user.id, id]
-    );
+    const content = await contentService.approveContent({
+      contentId: id,
+      approvedBy: req.user.id,
+    });
 
     res.json({
+      success: true,
       message: "Content approved",
-      content: result.rows[0],
+      data: content,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, message: err.message });
   }
 };
-
 
 // Reject content
 exports.rejectContent = async (req, res) => {
@@ -124,56 +81,52 @@ exports.rejectContent = async (req, res) => {
     const { id } = req.params;
     const { reason } = req.body;
 
-    if (!reason) {
-      return res.status(400).json({ message: "Rejection reason required" });
-    }
-
-    const contentRes = await pool.query(
-      "SELECT * FROM content WHERE id = $1",
-      [id]
-    );
-
-    if (contentRes.rows.length === 0) {
-      return res.status(404).json({ message: "Content not found" });
-    }
-
-    const content = contentRes.rows[0];
-
-    if (content.status !== "pending") {
-      return res.status(400).json({ message: "Content already processed" });
-    }
-
-    const result = await pool.query(
-      `UPDATE content
-       SET status = 'rejected',
-           rejection_reason = $1
-       WHERE id = $2
-       RETURNING *`,
-      [reason, id]
-    );
+    const content = await contentService.rejectContent({
+      contentId: id,
+      reason,
+    });
 
     res.json({
+      success: true,
       message: "Content rejected",
-      content: result.rows[0],
+      data: content,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, message: err.message });
   }
 };
 
-// Get Live Content
+// Get Live Content (Public API)
 exports.getLiveContent = async (req, res) => {
   try {
     const { teacherId } = req.params;
 
-    const content = await schedulingService.getLiveContent(teacherId);
-
-    if (!content) {
-      return res.json({ message: "No content available" });
+    // Edge case: invalid teacherId
+    if (!teacherId || isNaN(parseInt(teacherId, 10))) {
+      return res.json({
+        success: true,
+        message: "Invalid teacher ID",
+        data: null,
+      });
     }
 
-    res.json(content);
+    const content = await schedulingService.getLiveContent(parseInt(teacherId, 10));
+
+    if (!content) {
+      return res.json({
+        success: true,
+        message: "No content currently broadcasting",
+        data: null,
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Live content retrieved",
+      data: content,
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, message: err.message });
   }
 };

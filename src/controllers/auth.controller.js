@@ -1,22 +1,15 @@
-const pool = require("../config/db");
-const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
+const authService = require("../services/auth.service");
 
 exports.register = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await authService.register({ name, email, password, role });
 
-    const result = await pool.query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ($1, $2, $3, $4) RETURNING id, email, role`,
-      [name, email, hashedPassword, role]
-    );
-
-    res.json(result.rows[0]);
+    res.json({ success: true, message: "User registered", data: user });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, message: err.message });
   }
 };
 
@@ -24,30 +17,11 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const result = await pool.query(
-      "SELECT * FROM users WHERE email = $1",
-      [email]
-    );
+    const result = await authService.login({ email, password });
 
-    if (result.rows.length === 0) {
-      return res.status(400).json({ message: "User not found" });
-    }
-
-    const user = result.rows[0];
-
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-
-    if (!isMatch) {
-      return res.status(400).json({ message: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET
-    );
-
-    res.json({ token });
+    res.json({ success: true, message: "Login successful", data: result });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, message: err.message });
   }
 };
